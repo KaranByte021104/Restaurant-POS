@@ -1,0 +1,42 @@
+{
+  "name": "restaurant-pos",
+  "private": true,
+  "version": "0.1.4",
+  "packageManager": "pnpm@10.0.0",
+  "pnpm": {
+    "onlyBuiltDependencies": ["electron"]
+  },
+  "scripts": {
+    "prepare": "pnpm --filter @pos/shared build",
+    "dev": "pnpm --filter @pos/shared build && concurrently -n server,client -c cyan,magenta \"pnpm --filter @pos/server dev\" \"wait-on -t 120s -i 1000 http-get://127.0.0.1:3001/health && pnpm --filter @pos/client dev\"",
+    "dev:server": "pnpm --filter @pos/server dev",
+    "dev:client": "pnpm --filter @pos/client dev",
+    "dev:electron": "pnpm --filter @pos/shared build && concurrently -n api,web,desk -c cyan,magenta,green \"pnpm --filter @pos/server dev\" \"wait-on -t 120s -i 500 http-get://127.0.0.1:3001/health && pnpm --filter @pos/client dev\" \"wait-on -t 240s -i 500 http-get://localhost:5173/ && pnpm --filter @pos/desktop dev\"",
+    "electron:dev": "concurrently \"pnpm --filter @pos/client dev\" \"wait-on http://localhost:5173 && pnpm --filter @pos/desktop dev\"",
+    "electron:build": "pnpm --filter @pos/client build:electron && pnpm --filter @pos/desktop exec tsc -p tsconfig.json",
+    "electron:dist": "pnpm electron:build && pnpm --filter @pos/desktop exec electron-builder --win --x64",
+    "electron:dist:msi": "pnpm electron:build && pnpm --filter @pos/desktop exec electron-builder --win msi --x64",
+    "dev:full": "docker compose up -d && pnpm db:migrate && pnpm db:seed && pnpm dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "format": "prettier --write .",
+    "docker:up": "docker compose up -d",
+    "db:generate": "node server/scripts/prisma-generate.mjs",
+    "db:migrate": "pnpm --filter @pos/server exec prisma migrate deploy",
+    "db:reset": "pnpm --filter @pos/server exec prisma migrate reset --force",
+    "db:seed": "pnpm --filter @pos/server exec prisma db seed",
+    "build:win": "pnpm --filter @pos/desktop run build:win"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@typescript-eslint/eslint-plugin": "^8.25.0",
+    "@typescript-eslint/parser": "^8.25.0",
+    "concurrently": "^9.2.1",
+    "eslint": "^9.21.0",
+    "eslint-config-prettier": "^10.0.1",
+    "prettier": "^3.5.2",
+    "typescript": "^5.8.2",
+    "wait-on": "^9.0.5"
+  }
+}

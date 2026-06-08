@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"],
+    "paths": {
+      "@pos/shared": ["../shared/src/index.ts"],
+      "@pos/shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["src"]
+}

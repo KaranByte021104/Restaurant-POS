@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@pos/shared": ["../shared/src/index.ts"],
+      "@pos/shared/*": ["../shared/src/*"]
+    }
+  },
+  "include": ["src", "vite.config.ts", "tailwind.config.js"]
+}

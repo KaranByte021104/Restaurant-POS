@@ -1,0 +1,1140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StaffRole {
+  owner
+  manager
+  cashier
+  waiter
+  kitchen_staff
+}
+
+enum ShiftStatus {
+  open
+  closed
+}
+
+enum OrderType {
+  dine_in
+  takeaway
+  delivery
+}
+
+enum OrderStatus {
+  pending
+  accepted
+  created
+  sent_to_kitchen
+  preparing
+  ready
+  served
+  billed
+  completed
+  cancelled
+}
+
+enum InvoiceType {
+  intra_state
+  inter_state
+}
+
+enum OrderItemKdsStatus {
+  pending
+  preparing
+  ready
+  served
+  cancelled
+}
+
+enum DiscountScope {
+  order_level
+  item_level
+}
+
+enum DiscountValueType {
+  percentage
+  flat
+}
+
+enum AdditionalChargeAmountType {
+  flat
+  percent
+}
+
+enum PromoRuleType {
+  time_based
+  combined
+  day_based
+}
+
+enum PromoAppliesTo {
+  all_items
+  category
+  specific_items
+}
+
+enum PromoRuleStatus {
+  active
+  inactive
+}
+
+/** per_line: best matching promo per order line (multiple discount rows). order_once: one order-level discount on sum of eligible lines. */
+enum PromoApplyMode {
+  per_line
+  order_once
+}
+
+enum OutletCustomFieldType {
+  text
+  number
+  boolean
+  select
+}
+
+enum PaymentMethod {
+  cash
+  card
+  upi
+  wallet
+  bnpl
+  voucher
+  custom
+}
+
+enum PaymentStatus {
+  initiated
+  paid
+  completed
+  failed
+  refunded
+}
+
+enum RefundMode {
+  cash
+  original_mode
+  store_credit
+}
+
+enum LoyaltyTransactionType {
+  earned
+  redeemed
+  adjusted
+  expired
+}
+
+enum TipAttribution {
+  pooled
+  staff_attributed
+}
+
+enum TableStatus {
+  available
+  occupied
+  reserved
+  cleaning
+}
+
+enum TableShape {
+  rectangle
+  circle
+}
+
+enum ReservationStatus {
+  pending
+  confirmed
+  arrived
+  seated
+  completed
+  no_show
+  cancelled
+}
+
+model Merchant {
+  id                String            @id @default(uuid())
+  legalName         String
+  /** Display / trading name (Sprint 15 Shop settings). */
+  tradeName         String?
+  email             String            @unique
+  phone             String
+  passwordHash      String
+  businessType      String?
+  pan               String?
+  gstin             String?
+  logoUrl           String?
+  preferredLanguage String?           @default("en")
+  onboardingPhase   Int               @default(1)
+  isActive          Boolean           @default(true)
+  /** Last successful owner morning briefing email (Sprint 16). */
+  lastBriefingSentAt DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  outlets           Outlet[]
+  staff             Staff[]
+  rolePermissions   RolePermission[]
+  taxGroups         TaxGroup[]
+  coupons           Coupon[]
+  customers         Customer[]
+  auditLogs         AuditLog[]
+  suppliers         Supplier[]
+  loyaltyTierConfigs LoyaltyTierConfig[]
+  staffTimeClocks    StaffTimeClock[]
+}
+
+model Outlet {
+  id                   String                  @id @default(uuid())
+  merchantId           String
+  name                 String
+  code                 String                  @unique
+  timezone             String
+  currency             String                  @default("INR")
+  gstin                String?
+  billPrefix           String                @default("INV")
+  phone                String?
+  addressLine1         String?
+  addressLine2         String?
+  city                 String?
+  state                String?
+  postalCode           String?
+  country              String?
+  isActive             Boolean                 @default(true)
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+  merchant             Merchant                @relation(fields: [merchantId], references: [id])
+  registers            Register[]
+  staff                Staff[]
+  shifts               Shift[]
+  operatingHours       OutletOperatingHours[]
+  preferences          OutletPreferences?
+  floorTables          DiningTable[]
+  categories           MenuCategory[]
+  menuItems            MenuItem[]
+  addonGroups          AddonGroup[]
+  orders               Order[]
+  inventoryItems       InventoryItem[]
+  stockMovements       StockMovement[]
+  inventoryBatches     InventoryBatch[]
+  wastageRecords       WastageRecord[]
+  purchaseOrders       PurchaseOrder[]
+  pettyCashRecords     PettyCash[]
+  kitchenTickets       KitchenTicket[]
+  discountRules        DiscountRule[]
+  additionalCharges    AdditionalCharge[]
+  promoRules           PromoRule[]
+  customFields         OutletCustomField[]
+  reservations         Reservation[]
+  staffTimeClocks      StaffTimeClock[]
+}
+
+model OutletOperatingHours {
+  id          String   @id @default(uuid())
+  outletId    String
+  dayOfWeek   Int
+  openTime    String
+  closeTime   String
+  isClosed    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  outlet      Outlet   @relation(fields: [outletId], references: [id])
+}
+
+model OutletPreferences {
+  id                         String   @id @default(uuid())
+  outletId                   String   @unique
+  /** Bcrypt hash of optional 4-digit kitchen PIN for KDS device login; null disables `POST /kitchen/auth`. */
+  kitchenPin                 String?
+  enableKot                  Boolean  @default(true)
+  enableKotPrint             Boolean  @default(false)
+  autoAcceptOnlineOrders     Boolean  @default(false)
+  defaultTaxInclusive        Boolean  @default(false)
+  dayCloseReminderHour       Int      @default(23)
+  activeDays                 Int[]
+  duplicateOrderWindowMinutes Int      @default(5)
+  discountRequiresManager    Boolean   @default(false)
+  discountManagerThresholdPercent Decimal @default(10) @db.Decimal(5, 2)
+  tipEnabled                 Boolean  @default(true)
+  tipAttribution             TipAttribution @default(pooled)
+  receiptFooterText          String?
+  loyaltyEnabled             Boolean  @default(false)
+  loyaltyEarnRate            Decimal? @db.Decimal(10, 4)
+  loyaltyRedeemRate          Decimal? @db.Decimal(10, 4)
+  loyaltyMinRedeem           Decimal  @default(0) @db.Decimal(12, 2)
+  configJson                 Json?
+  isActive                   Boolean  @default(true)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  outlet                     Outlet   @relation(fields: [outletId], references: [id])
+}
+
+model Register {
+  id                String   @id @default(uuid())
+  outletId          String
+  name              String
+  serialNumber      String?
+  /** Electron / terminal hardware fingerprint (Sprint 15). */
+  deviceIdentifier  String?
+  currentShiftId    String?
+  isActive          Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  outlet         Outlet   @relation(fields: [outletId], references: [id])
+  shifts         Shift[]
+  orders         Order[]
+}
+
+model Staff {
+  id            String      @id @default(uuid())
+  merchantId    String
+  outletId      String?
+  fullName      String
+  email         String?     @unique
+  phone         String?
+  passwordHash  String?
+  pin           String?
+  commissionType String?
+  commissionValue Decimal?    @db.Decimal(12, 2)
+  role          StaffRole
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  merchant      Merchant    @relation(fields: [merchantId], references: [id])
+  outlet        Outlet?     @relation(fields: [outletId], references: [id])
+  shifts        Shift[]
+  orders        Order[]
+  ordersCancelled Order[]   @relation("OrderCancelledBy")
+  orderEvents   OrderEvent[]
+  kitchenTickets KitchenTicket[]
+  orderDiscountsAuthorized OrderDiscount[] @relation("OrderDiscountAuthorizedBy")
+  orderChargesOverridden     OrderCharge[]   @relation("OrderChargeOverriddenBy")
+  paymentsRecorded           Payment[]       @relation("PaymentRecordedBy")
+  tipPaymentsAttributed      Payment[]       @relation("PaymentTipAttributedTo")
+  refundsAuthorized          Refund[]
+  inventoryBatchesReceived   InventoryBatch[] @relation("BatchReceivedBy")
+  stockMovementsRecorded     StockMovement[]  @relation("MovementStaff")
+  wastageLogged              WastageRecord[]  @relation("WastageBy")
+  pettyCashPaid              PettyCash[] @relation("PettyCashPaidBy")
+  reservationsCreated        Reservation[] @relation("ReservationCreatedBy")
+  timeClockEntries           StaffTimeClock[]
+}
+
+/** Per-staff clock in/out at an outlet (independent of register cash shift). */
+model StaffTimeClock {
+  id         String    @id @default(uuid())
+  merchantId String
+  outletId   String
+  staffId    String
+  clockInAt  DateTime  @default(now())
+  clockOutAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  merchant   Merchant  @relation(fields: [merchantId], references: [id])
+  outlet     Outlet    @relation(fields: [outletId], references: [id])
+  staff      Staff     @relation(fields: [staffId], references: [id])
+
+  @@index([outletId, staffId])
+  @@index([outletId, clockOutAt])
+}
+
+model Shift {
+  id             String      @id @default(uuid())
+  outletId       String
+  registerId     String
+  staffId        String
+  status         ShiftStatus @default(open)
+  openedAt       DateTime    @default(now())
+  closedAt       DateTime?
+  openingCash    Decimal     @db.Decimal(12, 2)
+  closingCash    Decimal?    @db.Decimal(12, 2)
+  summary        Json?
+  isActive       Boolean     @default(true)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  outlet         Outlet      @relation(fields: [outletId], references: [id])
+  register       Register    @relation(fields: [registerId], references: [id])
+  staff          Staff       @relation(fields: [staffId], references: [id])
+  orders         Order[]
+}
+
+model RolePermission {
+  id          String    @id @default(uuid())
+  merchantId  String
+  role        StaffRole
+  permissions Json
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  merchant    Merchant  @relation(fields: [merchantId], references: [id])
+
+  @@unique([merchantId, role])
+}
+
+model MenuCategory {
+  id              String     @id @default(uuid())
+  outletId        String
+  name            String
+  sortOrder       Int        @default(0)
+  parentId        String?
+  colorHex        String?
+  kitchenStation  String?
+  slaMins         Int?
+  isActive        Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  outlet          Outlet     @relation(fields: [outletId], references: [id])
+  parent          MenuCategory? @relation("CategoryChildren", fields: [parentId], references: [id])
+  children        MenuCategory[] @relation("CategoryChildren")
+  items           MenuItem[]
+}
+
+model MenuItem {
+  id             String          @id @default(uuid())
+  outletId       String
+  categoryId     String
+  name           String
+  description    String?
+  sku            String?
+  imageUrl       String?
+  basePrice      Decimal         @db.Decimal(12, 2)
+  taxGroupId     String?
+  hsnCode        String?
+  sortOrder      Int             @default(0)
+  isVeg          Boolean         @default(false)
+  isAvailable    Boolean         @default(true)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  outlet         Outlet          @relation(fields: [outletId], references: [id])
+  category       MenuCategory    @relation(fields: [categoryId], references: [id])
+  taxGroup       TaxGroup?       @relation(fields: [taxGroupId], references: [id])
+  variants       MenuVariant[]
+  schedules      ItemSchedule[]
+  addonGroups    MenuItemAddonGroup[]
+  orderItems     OrderItem[]
+  recipeBomLines RecipeBomLine[]
+}
+
+model MenuVariant {
+  id          String      @id @default(uuid())
+  itemId      String
+  name        String
+  price       Decimal     @db.Decimal(12, 2)
+  sku         String?
+  sortOrder   Int         @default(0)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  item        MenuItem    @relation(fields: [itemId], references: [id])
+  orderItems  OrderItem[]
+}
+
+model AddonGroup {
+  id             String             @id @default(uuid())
+  outletId       String
+  name           String
+  selectionType  String             @default("single")
+  minSelect      Int                @default(0)
+  maxSelect      Int                @default(1)
+  isRequired     Boolean            @default(false)
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  outlet      Outlet             @relation(fields: [outletId], references: [id])
+  options     AddonOption[]
+  menuItems   MenuItemAddonGroup[]
+}
+
+model AddonOption {
+  id             String           @id @default(uuid())
+  groupId        String
+  name           String
+  price          Decimal          @db.Decimal(12, 2)
+  sortOrder      Int              @default(0)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  group          AddonGroup       @relation(fields: [groupId], references: [id])
+  orderItemAddons OrderItemAddon[]
+}
+
+model MenuItemAddonGroup {
+  id            String      @id @default(uuid())
+  menuItemId    String
+  addonGroupId  String
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  menuItem      MenuItem    @relation(fields: [menuItemId], references: [id])
+  addonGroup    AddonGroup  @relation(fields: [addonGroupId], references: [id])
+
+  @@unique([menuItemId, addonGroupId])
+}
+
+model ItemSchedule {
+  id          String    @id @default(uuid())
+  itemId      String
+  dayOfWeek   Int
+  startTime   String
+  endTime     String
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  item        MenuItem  @relation(fields: [itemId], references: [id])
+}
+
+model DiningTable {
+  id             String       @id @default(uuid())
+  outletId       String
+  name           String
+  section        String?
+  seats          Int          @default(2)
+  sortOrder      Int          @default(0)
+  status         TableStatus  @default(available)
+  shape          TableShape   @default(rectangle)
+  posX           Decimal      @default(0) @db.Decimal(12, 2)
+  posY           Decimal      @default(0) @db.Decimal(12, 2)
+  currentOrderId String?      @unique
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  outlet         Outlet       @relation(fields: [outletId], references: [id])
+  orders         Order[]      @relation("OrderTable")
+  currentOrder   Order?       @relation("TableActiveOrder", fields: [currentOrderId], references: [id])
+  reservations   Reservation[]
+
+  @@unique([outletId, name])
+}
+
+model Order {
+  id              String        @id @default(uuid())
+  outletId        String
+  tableId         String?
+  staffId         String?
+  customerId      String?
+  registerId      String?
+  shiftId         String?
+  orderType       OrderType
+  status          OrderStatus   @default(created)
+  orderNo         Int
+  notes           String?
+  subtotal        Decimal       @db.Decimal(12, 2)
+  discountTotal   Decimal       @default(0) @db.Decimal(12, 2)
+  taxTotal        Decimal       @default(0) @db.Decimal(12, 2)
+  grandTotal      Decimal       @db.Decimal(12, 2)
+  tipAmount       Decimal       @default(0) @db.Decimal(12, 2)
+  gstInvoiceNumber String?
+  billedAt        DateTime?
+  invoiceType     InvoiceType   @default(intra_state)
+  /** Sum of applied additional charge base amounts at bill time (excludes their GST). */
+  additionalChargesAmount Decimal @default(0) @db.Decimal(12, 2)
+  /** Outlet custom field values keyed by field id (Sprint 14). */
+  customFieldValues Json?
+  /** Waiter-selected staff-opt-in promo rule ids for this order (Sprint 14+). */
+  staffPromoPickIds String[]    @default([])
+  isOnHold        Boolean       @default(false)
+  holdStartedAt   DateTime?
+  cancelledReason String?
+  cancelledById   String?
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  outlet          Outlet        @relation(fields: [outletId], references: [id])
+  table           DiningTable?  @relation("OrderTable", fields: [tableId], references: [id])
+  tableHoldsCurrentOrder DiningTable? @relation("TableActiveOrder")
+  staff           Staff?        @relation(fields: [staffId], references: [id])
+  customer        Customer?     @relation(fields: [customerId], references: [id])
+  register        Register?     @relation(fields: [registerId], references: [id])
+  shift           Shift?        @relation(fields: [shiftId], references: [id])
+  cancelledBy     Staff?        @relation("OrderCancelledBy", fields: [cancelledById], references: [id])
+  items           OrderItem[]
+  payments        Payment[]
+  taxes           OrderTax[]
+  events          OrderEvent[]
+  discounts       OrderDiscount[]
+  kitchenTickets  KitchenTicket[]
+  orderCharges    OrderCharge[]
+  loyaltyTransactions LoyaltyTransaction[]
+
+  @@index([outletId, status, createdAt])
+  @@index([customerId])
+}
+
+model OrderItem {
+  id              String            @id @default(uuid())
+  orderId         String
+  menuItemId      String
+  menuVariantId   String?
+  kitchenTicketId String?
+  quantity        Int
+  unitPrice       Decimal           @db.Decimal(12, 2)
+  discountAmount  Decimal           @default(0) @db.Decimal(12, 2)
+  taxAmount       Decimal           @default(0) @db.Decimal(12, 2)
+  lineTotal       Decimal           @db.Decimal(12, 2)
+  promoDiscountAmount Decimal       @default(0) @db.Decimal(12, 2)
+  notes           String?
+  course          String?
+  kdsStatus       OrderItemKdsStatus @default(pending)
+  firedAt         DateTime?
+  isActive        Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  order           Order             @relation(fields: [orderId], references: [id])
+  menuItem        MenuItem          @relation(fields: [menuItemId], references: [id])
+  menuVariant     MenuVariant?      @relation(fields: [menuVariantId], references: [id])
+  kitchenTicket   KitchenTicket?    @relation(fields: [kitchenTicketId], references: [id])
+  addons          OrderItemAddon[]
+  discounts       OrderDiscount[]
+
+  @@index([orderId])
+}
+
+model OrderItemAddon {
+  id              String      @id @default(uuid())
+  orderItemId     String
+  addonOptionId   String
+  unitPrice       Decimal     @db.Decimal(12, 2)
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  orderItem       OrderItem   @relation(fields: [orderItemId], references: [id])
+  addonOption     AddonOption @relation(fields: [addonOptionId], references: [id])
+}
+
+model Payment {
+  id                  String         @id @default(uuid())
+  orderId             String
+  method              PaymentMethod
+  status              PaymentStatus  @default(initiated)
+  amount              Decimal        @db.Decimal(12, 2)
+  changeReturned      Decimal        @default(0) @db.Decimal(12, 2)
+  referenceId         String?
+  customModeName      String?
+  metadata            Json?
+  paidAt              DateTime?
+  recordedAt          DateTime?
+  isActive            Boolean        @default(true)
+  isTip               Boolean        @default(false)
+  recordedById        String?
+  tipAttributedToId   String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  order               Order          @relation(fields: [orderId], references: [id])
+  refunds             Refund[]
+  recordedBy          Staff?         @relation("PaymentRecordedBy", fields: [recordedById], references: [id])
+  tipAttributedTo     Staff?         @relation("PaymentTipAttributedTo", fields: [tipAttributedToId], references: [id])
+}
+
+model Refund {
+  id               String      @id @default(uuid())
+  paymentId        String
+  amount           Decimal     @db.Decimal(12, 2)
+  refundMode       RefundMode
+  reason           String
+  authorizedById   String?
+  isActive         Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  payment          Payment     @relation(fields: [paymentId], references: [id])
+  authorizedBy     Staff?      @relation(fields: [authorizedById], references: [id])
+}
+
+model TaxGroup {
+  id          String      @id @default(uuid())
+  merchantId  String
+  name        String
+  /** HSN / SAC code (4–8 digits) for GST line items; optional. */
+  hsnCode     String?     @db.VarChar(8)
+  cgstRate    Decimal     @default(0) @db.Decimal(5, 2)
+  sgstRate    Decimal     @default(0) @db.Decimal(5, 2)
+  igstRate    Decimal     @default(0) @db.Decimal(5, 2)
+  /** CGST + SGST (intra-state headline rate); derived on write. */
+  totalRate   Decimal     @default(0) @db.Decimal(5, 2)
+  cessRate    Decimal     @default(0) @db.Decimal(5, 2)
+  isInclusive Boolean     @default(false)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  merchant    Merchant    @relation(fields: [merchantId], references: [id])
+  menuItems   MenuItem[]
+  additionalCharges AdditionalCharge[]
+}
+
+model OrderTax {
+  id          String    @id @default(uuid())
+  orderId     String
+  taxName     String
+  taxRate     Decimal   @db.Decimal(5, 2)
+  amount      Decimal   @db.Decimal(12, 2)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  order       Order     @relation(fields: [orderId], references: [id])
+}
+
+model DiscountRule {
+  id             String    @id @default(uuid())
+  outletId        String
+  name           String
+  ruleType       String
+  value          Decimal   @db.Decimal(12, 2)
+  maxAmount      Decimal?  @db.Decimal(12, 2)
+  minOrderAmount Decimal?  @db.Decimal(12, 2)
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  outlet         Outlet    @relation(fields: [outletId], references: [id])
+  orderDiscounts OrderDiscount[]
+}
+
+model PromoRule {
+  id                     String            @id @default(uuid())
+  outletId               String
+  name                   String
+  ruleType               PromoRuleType
+  activeDays             Int[]             @default([])
+  startTime              String?
+  endTime                String?
+  appliesTo              PromoAppliesTo
+  categoryIds            String[]          @default([])
+  itemIds                String[]          @default([])
+  discountType           DiscountValueType
+  discountValue          Decimal           @db.Decimal(12, 4)
+  serviceModeRestriction OrderType[]       @default([])
+  effectiveFrom          DateTime?
+  effectiveUntil         DateTime?
+  status                 PromoRuleStatus   @default(active)
+  applyMode              PromoApplyMode    @default(per_line)
+  /** When true, this promo is not auto-applied unless the waiter selects it while taking the order. */
+  staffOptInAtOrder      Boolean           @default(false)
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+  outlet                 Outlet            @relation(fields: [outletId], references: [id])
+  orderDiscounts         OrderDiscount[]
+}
+
+model OutletCustomField {
+  id                String                @id @default(uuid())
+  outletId          String
+  fieldName         String
+  fieldType         OutletCustomFieldType
+  options           Json?
+  isRequired        Boolean               @default(false)
+  appliesToDineIn   Boolean               @default(true)
+  appliesToTakeaway Boolean               @default(true)
+  appliesToDelivery Boolean               @default(true)
+  isActive          Boolean               @default(true)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  outlet            Outlet                @relation(fields: [outletId], references: [id])
+
+  @@unique([outletId, fieldName])
+}
+
+model OrderDiscount {
+  id               String             @id @default(uuid())
+  orderId          String
+  discountRuleId   String?
+  promoRuleId      String?
+  label            String
+  amount           Decimal            @db.Decimal(12, 2)
+  scope            DiscountScope      @default(order_level)
+  orderItemId      String?
+  discountType     DiscountValueType  @default(flat)
+  discountValue    Decimal            @default(0) @db.Decimal(12, 4)
+  reason           String?
+  authorizedById   String?
+  isActive         Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  order            Order              @relation(fields: [orderId], references: [id])
+  discountRule     DiscountRule?      @relation(fields: [discountRuleId], references: [id])
+  promoRule        PromoRule?         @relation(fields: [promoRuleId], references: [id])
+  orderItem        OrderItem?         @relation(fields: [orderItemId], references: [id])
+  authorizedBy     Staff?             @relation("OrderDiscountAuthorizedBy", fields: [authorizedById], references: [id])
+}
+
+model AdditionalCharge {
+  id               String                   @id @default(uuid())
+  outletId         String
+  name             String
+  amountType       AdditionalChargeAmountType
+  value            Decimal                  @db.Decimal(12, 4)
+  isTaxable        Boolean                  @default(false)
+  taxGroupId       String?
+  appliesToDineIn  Boolean                  @default(true)
+  appliesToTakeaway Boolean                 @default(true)
+  appliesToDelivery Boolean                 @default(true)
+  sortOrder        Int                      @default(0)
+  isActive         Boolean                  @default(true)
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+  outlet           Outlet                   @relation(fields: [outletId], references: [id])
+  taxGroup         TaxGroup?                @relation(fields: [taxGroupId], references: [id])
+  orderCharges     OrderCharge[]
+}
+
+model OrderCharge {
+  id                   String           @id @default(uuid())
+  orderId              String
+  additionalChargeId   String
+  isApplied            Boolean
+  isOverridden         Boolean          @default(false)
+  overriddenById       String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  order                Order            @relation(fields: [orderId], references: [id])
+  additionalCharge     AdditionalCharge @relation(fields: [additionalChargeId], references: [id])
+  overriddenBy         Staff?           @relation("OrderChargeOverriddenBy", fields: [overriddenById], references: [id])
+
+  @@unique([orderId, additionalChargeId])
+}
+
+model Customer {
+  id                  String               @id @default(uuid())
+  merchantId          String
+  fullName            String
+  phone               String
+  email               String?
+  gstin               String?
+  dob                 DateTime?
+  anniversary         DateTime?
+  address             String?
+  metadata            Json?
+  loyaltyTier         String               @default("Bronze")
+  loyaltyPoints       Int                  @default(0)
+  totalSpend          Decimal              @default(0) @db.Decimal(12, 2)
+  totalOrders         Int                  @default(0)
+  lastSeenAt          DateTime?
+  noShowCount         Int                  @default(0)
+  isActive            Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  merchant            Merchant             @relation(fields: [merchantId], references: [id])
+  orders              Order[]
+  loyaltyAccounts     LoyaltyAccount[]
+  loyaltyTransactions LoyaltyTransaction[]
+  reservations        Reservation[]
+
+  @@unique([merchantId, phone])
+  @@index([merchantId, fullName])
+  @@index([merchantId, createdAt])
+  @@index([merchantId, lastSeenAt])
+}
+
+model LoyaltyTierConfig {
+  id         String   @id @default(uuid())
+  merchantId String
+  tierName   String   @db.VarChar(50)
+  tierOrder  Int
+  minSpend   Decimal  @db.Decimal(12, 2)
+  maxSpend   Decimal? @db.Decimal(12, 2)
+  colorHex   String?  @db.VarChar(7)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  merchant   Merchant @relation(fields: [merchantId], references: [id])
+
+  @@unique([merchantId, tierOrder])
+  @@unique([merchantId, tierName])
+  @@index([merchantId, isActive, tierOrder])
+}
+
+model Reservation {
+  id                  String            @id @default(uuid())
+  outletId            String
+  customerId          String?
+  tableId             String?
+  guestName           String
+  guestPhone          String
+  guestEmail          String?
+  partySize           Int
+  reservationDate     DateTime          @db.Date
+  reservationTime     String
+  slotDurationMinutes Int
+  specialRequests     String?
+  status              ReservationStatus @default(pending)
+  arrivedAt           DateTime?
+  noShowAt            DateTime?
+  cancellationReason  String?
+  createdById         String?
+  isActive            Boolean           @default(true)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  outlet              Outlet            @relation(fields: [outletId], references: [id])
+  customer            Customer?         @relation(fields: [customerId], references: [id])
+  table               DiningTable?      @relation(fields: [tableId], references: [id])
+  createdBy           Staff?            @relation("ReservationCreatedBy", fields: [createdById], references: [id])
+
+  @@index([outletId, reservationDate, status])
+  @@index([outletId, tableId, reservationDate])
+}
+
+model LoyaltyAccount {
+  id            String    @id @default(uuid())
+  customerId    String
+  points        Int       @default(0)
+  tier          String    @default("standard")
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  customer      Customer  @relation(fields: [customerId], references: [id])
+}
+
+model LoyaltyTransaction {
+  id              String                 @id @default(uuid())
+  customerId      String
+  orderId         String?
+  transactionType LoyaltyTransactionType
+  points          Int
+  description     String
+  metadata        Json?
+  isActive        Boolean                @default(true)
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  customer        Customer               @relation(fields: [customerId], references: [id])
+  order           Order?                 @relation(fields: [orderId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@index([orderId, transactionType])
+}
+
+model Coupon {
+  id            String    @id @default(uuid())
+  merchantId    String
+  code          String    @unique
+  discountType  String
+  discountValue Decimal   @db.Decimal(12, 2)
+  startsAt      DateTime
+  endsAt        DateTime
+  usageLimit    Int?
+  usedCount     Int       @default(0)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  merchant      Merchant  @relation(fields: [merchantId], references: [id])
+}
+
+model InventoryItem {
+  id               String    @id @default(uuid())
+  outletId         String
+  name             String
+  sku              String?
+  unit             String
+  currentStock     Decimal   @default(0) @db.Decimal(12, 3)
+  reorderLevel     Decimal   @default(0) @db.Decimal(12, 3)
+  trackExpiry      Boolean   @default(false)
+  expiryAlertDays  Int       @default(7)
+  valuationMethod  String    @default("fifo")
+  category         String?
+  metadata         Json?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  outlet           Outlet    @relation(fields: [outletId], references: [id])
+  stocks           StockMovement[]
+  purchaseLines    PurchaseOrderLine[]
+  batches          InventoryBatch[]
+  recipeBomLines   RecipeBomLine[]
+  wastageRecords   WastageRecord[]
+}
+
+model InventoryBatch {
+  id               String    @id @default(uuid())
+  outletId         String
+  inventoryItemId  String
+  quantityReceived Decimal   @db.Decimal(12, 3)
+  quantityRemaining Decimal  @db.Decimal(12, 3)
+  unitCost         Decimal   @db.Decimal(12, 4)
+  expiryDate       DateTime?
+  supplierId       String?
+  purchaseOrderId  String?
+  receivedById     String?
+  receivedAt       DateTime  @default(now())
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  outlet           Outlet    @relation(fields: [outletId], references: [id])
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  supplier         Supplier? @relation(fields: [supplierId], references: [id])
+  purchaseOrder    PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  receivedBy       Staff?    @relation("BatchReceivedBy", fields: [receivedById], references: [id])
+  movements        StockMovement[]
+}
+
+model StockMovement {
+  id                String    @id @default(uuid())
+  outletId          String
+  inventoryItemId   String
+  inventoryBatchId  String?
+  movementType      String
+  quantity          Decimal   @db.Decimal(12, 3)
+  reason            String?
+  referenceType     String?
+  referenceId       String?
+  staffId           String?
+  metadata          Json?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  outlet            Outlet    @relation(fields: [outletId], references: [id])
+  inventoryItem     InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  inventoryBatch    InventoryBatch? @relation(fields: [inventoryBatchId], references: [id])
+  staff             Staff?    @relation("MovementStaff", fields: [staffId], references: [id])
+
+  @@index([outletId, createdAt])
+}
+
+model RecipeBomLine {
+  id                  String    @id @default(uuid())
+  menuItemId          String
+  inventoryItemId     String
+  quantityPerServing  Decimal   @db.Decimal(12, 4)
+  unit                String
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  menuItem            MenuItem  @relation(fields: [menuItemId], references: [id])
+  inventoryItem       InventoryItem @relation(fields: [inventoryItemId], references: [id])
+
+  @@unique([menuItemId, inventoryItemId])
+}
+
+model WastageRecord {
+  id               String    @id @default(uuid())
+  outletId         String
+  inventoryItemId  String
+  quantity         Decimal   @db.Decimal(12, 3)
+  reason           String
+  wastedById       String?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  outlet           Outlet    @relation(fields: [outletId], references: [id])
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  wastedBy         Staff?    @relation("WastageBy", fields: [wastedById], references: [id])
+}
+
+model Supplier {
+  id            String    @id @default(uuid())
+  merchantId    String
+  name          String
+  contactName   String?
+  phone         String?
+  email         String?
+  address       String?
+  gstin         String?
+  paymentTerms  String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  merchant      Merchant  @relation(fields: [merchantId], references: [id])
+  purchaseOrders PurchaseOrder[]
+  inventoryBatches InventoryBatch[]
+}
+
+model PurchaseOrder {
+  id            String    @id @default(uuid())
+  outletId      String
+  supplierId    String
+  poNumber      String
+  status        String
+  expectedDate  DateTime?
+  notes         String?
+  totalAmount   Decimal   @default(0) @db.Decimal(12, 2)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  outlet        Outlet    @relation(fields: [outletId], references: [id])
+  supplier      Supplier  @relation(fields: [supplierId], references: [id])
+  lines         PurchaseOrderLine[]
+  inventoryBatches InventoryBatch[]
+
+  @@unique([outletId, poNumber])
+}
+
+model PurchaseOrderLine {
+  id               String      @id @default(uuid())
+  purchaseOrderId  String
+  inventoryItemId  String
+  quantityOrdered  Decimal     @db.Decimal(12, 3)
+  quantityReceived Decimal     @default(0) @db.Decimal(12, 3)
+  unitCost         Decimal     @db.Decimal(12, 2)
+  isActive         Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id])
+}
+
+model PettyCash {
+  id               String   @id @default(uuid())
+  outletId         String
+  amount           Decimal  @db.Decimal(12, 2)
+  category         String
+  description      String
+  paidBy           String
+  receiptReference String?
+  recordedAt       DateTime @default(now())
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  outlet           Outlet   @relation(fields: [outletId], references: [id])
+  payer            Staff    @relation("PettyCashPaidBy", fields: [paidBy], references: [id])
+}
+
+model KitchenTicket {
+  id          String      @id @default(uuid())
+  outletId    String
+  orderId     String
+  station     String?
+  status      String
+  assignedTo  String?
+  /** When the ticket entered the kitchen queue (KDS ordering / SLA baseline). */
+  receivedAt  DateTime    @default(now())
+  readyAt     DateTime?
+  bumpedAt    DateTime?
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  outlet      Outlet      @relation(fields: [outletId], references: [id])
+  order       Order       @relation(fields: [orderId], references: [id])
+  assignee    Staff?      @relation(fields: [assignedTo], references: [id])
+  orderItems  OrderItem[]
+}
+
+model OrderEvent {
+  id          String    @id @default(uuid())
+  orderId     String
+  actorId     String?
+  eventType   String
+  payload     Json?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  order       Order     @relation(fields: [orderId], references: [id])
+  actor       Staff?    @relation(fields: [actorId], references: [id])
+}
+
+model AuditLog {
+  id          String    @id @default(uuid())
+  merchantId  String
+  actorId     String?
+  module      String
+  action      String
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  merchant    Merchant  @relation(fields: [merchantId], references: [id])
+
+  @@index([merchantId, createdAt])
+  @@index([module, entityId])
+}

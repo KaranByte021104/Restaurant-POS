@@ -1,0 +1,32 @@
+appId: com.yourcompany.restaurantpos
+productName: Restaurant POS
+directories:
+  buildResources: desktop/assets
+  output: release
+
+files:
+  - desktop/dist/**
+  - client/dist/**
+  - package.json
+
+win:
+  icon: desktop/assets/icon.ico
+  target:
+    - target: msi
+      arch: x64
+    - target: nsis
+      arch: x64
+
+msi:
+  # NEVER CHANGE THIS VALUE — changing the upgradeCode breaks Windows upgrade chains and forces uninstall before reinstall.
+  upgradeCode: "e3f00ebf-a22f-4f2d-8d92-bbc2c345eb99"
+  perMachine: false
+  runAfterFinish: true
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: desktop/assets/icon.ico
+  uninstallerIcon: desktop/assets/icon.ico
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

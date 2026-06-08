@@ -1,0 +1,38 @@
+import type { FastifyPluginAsync } from "fastify";
+import { authRoutes } from "./auth/index.js";
+import { ownerRoutes } from "./owner/index.js";
+import { settingsRoutes } from "./settings/index.js";
+import { shiftRoutes } from "./shifts/index.js";
+import { timeClockRoutes } from "./time-clock/index.js";
+import { menuRoutes } from "./menu/index.js";
+import { tablesRoutes } from "./tables/index.js";
+import { ordersRoutes } from "./orders/index.js";
+import { paymentsRoutes } from "./payments.js";
+import { receiptsRoutes } from "./receipts.js";
+import { reportsRoutes } from "./reports.js";
+import { publicFileRoutes } from "./files.js";
+import { kitchenRoutes } from "./kitchen/index.js";
+import { inventoryRoutes } from "./inventory/index.js";
+import { reservationsRoutes } from "./reservations/index.js";
+import { customersRoutes } from "./customers/index.js";
+import { auditLogRoutes } from "./audit-logs/index.js";
+
+export const rootRoutes: FastifyPluginAsync = async (fastify) => {
+  fastify.register(publicFileRoutes);
+  fastify.register(authRoutes, { prefix: "/auth" });
+  fastify.register(kitchenRoutes, { prefix: "/kitchen" });
+  fastify.register(settingsRoutes, { prefix: "/settings" });
+  fastify.register(shiftRoutes, { prefix: "/shifts" });
+  fastify.register(timeClockRoutes, { prefix: "/time-clock" });
+  fastify.register(ownerRoutes, { prefix: "/owner" });
+  fastify.register(menuRoutes, { prefix: "/menu" });
+  fastify.register(tablesRoutes, { prefix: "/tables" });
+  fastify.register(ordersRoutes, { prefix: "/orders" });
+  fastify.register(paymentsRoutes, { prefix: "/payments" });
+  fastify.register(receiptsRoutes, { prefix: "/receipts" });
+  fastify.register(reportsRoutes, { prefix: "/reports" });
+  fastify.register(inventoryRoutes, { prefix: "/inventory" });
+  fastify.register(reservationsRoutes, { prefix: "/reservations" });
+  fastify.register(customersRoutes, { prefix: "/customers" });
+  fastify.register(auditLogRoutes, { prefix: "/audit-logs" });
+};
